@@ -258,6 +258,14 @@ export default class DING extends Extension {
             this.data.actionGroup.add_action(this.data.doCut);
             this.data.actionGroup.add_action(this.data.disableTimer);
             this.data.actionGroup.add_action(this.data.desktopGeometry);
+            const sushiPreviewMonitor = new Gio.SimpleAction({
+                name: 'sushiPreviewMonitor',
+                parameter_type: new GLib.VariantType('i'),
+            });
+            sushiPreviewMonitor.connect('activate', (_action, monitor) => {
+                this.data.x11Manager.setSushiPreviewMonitor(monitor.deep_unpack());
+            });
+            this.data.actionGroup.add_action(sushiPreviewMonitor);
 
             this.data.dbusConnectionGroupId = this.data.dbusConnection.export_action_group(
                 '/com/rastersoft/dingextension/control',

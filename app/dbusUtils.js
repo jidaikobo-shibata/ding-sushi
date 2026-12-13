@@ -492,12 +492,12 @@ class DbusOperationsManager {
         );
     }
 
-    ShowFileRemote(uri, integer, boolean, callback) {
+    ShowFileRemote(uri, closeIfShown, callback) {
         if (!this.gnomeNautilusPreviewManager.proxy) {
             this._sendNoProxyError(callback);
             return;
         }
-        this.gnomeNautilusPreviewManager.proxy.ShowFileRemote(uri, '', boolean, '',
+        this.gnomeNautilusPreviewManager.proxy.ShowFileRemote(uri, '', closeIfShown, '',
             (result, error) => {
                 if (callback) {
                     callback(result, error);

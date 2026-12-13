@@ -271,6 +271,9 @@ export class EmulateX11WindowType {
         this._enableRefresh = true;
         this._waylandClient = null;
         this._monitorData = [];
+        this._sushiPreviewMonitor = -1;
+        this._sushiWindow = null;
+        this._sushiFocusTarget = null;
     }
 
     setMonitorData(data) {
@@ -286,11 +289,50 @@ export class EmulateX11WindowType {
 
     setWaylandClient(client) {
         this._waylandClient = client;
+        if (!client) {
+            this.setSushiPreviewMonitor(-1);
+        }
         for (let window of this._windowList) {
             if (window.customJS_ding) {
                 window.customJS_ding.setWaylandClient(this._waylandClient);
             }
         }
+    }
+
+    setSushiPreviewMonitor(monitor) {
+        this._sushiPreviewMonitor = monitor;
+        this._sushiFocusTarget = null;
+        if (this._sushiWindow) {
+            this._sushiWindow.disconnect(this._sushiUnmanagingId);
+            this._sushiWindow = null;
+        }
+        if (!this._isX11 && monitor >= 0) {
+            const workspace = global.workspace_manager.get_active_workspace();
+            for (const window of workspace.list_windows()) {
+                this._watchSushiWindow(window);
+            }
+        }
+    }
+
+    _watchSushiWindow(window) {
+        const sushi = 'org.gnome.NautilusPreviewer';
+        if (this._sushiPreviewMonitor < 0 || this._sushiWindow ||
+            (window.get_gtk_application_id() !== sushi && window.get_wm_class() !== sushi)) {
+            return;
+        }
+        this._sushiWindow = window;
+        this._sushiUnmanagingId = window.connect('unmanaging', () => {
+            const source = this._windowList.find(candidate =>
+                candidate.customJS_ding?.keepAtBottom && candidate.get_monitor() === this._sushiPreviewMonitor);
+            const workspace = global.workspace_manager.get_active_workspace();
+            const restore = source && source.located_on_workspace(workspace) &&
+                (window.has_focus() || source.has_focus());
+            this.setSushiPreviewMonitor(-1);
+            if (restore) {
+                this._sushiFocusTarget = source;
+                this._refreshWindows(true);
+            }
+        });
     }
 
     enable() {
@@ -302,6 +344,7 @@ export class EmulateX11WindowType {
             if (this._waylandClient && this._waylandClient.query_window_belongs_to(window)) {
                 this.addWindow(window);
             }
+            this._watchSushiWindow(window);
             this._refreshWindows(false);
         });
         this._idDestroy = global.window_manager.connect_after('destroy', (wm, windowActor) => {
@@ -333,6 +376,7 @@ export class EmulateX11WindowType {
     }
 
     disable() {
+        this.setSushiPreviewMonitor(-1);
         if (this._isX11) {
             return;
         }
@@ -399,19 +443,29 @@ export class EmulateX11WindowType {
     _refreshWindows(checkWorkspace) {
         if (!this._activate_window_ID) {
             this._activate_window_ID = GLib.idle_add(GLib.PRIORITY_LOW, () => {
+                const sushiFocusTarget = this._sushiFocusTarget;
+                this._sushiFocusTarget = null;
+                const updateWorkspace = checkWorkspace || sushiFocusTarget !== null;
                 if (this._enableRefresh) {
                     for (let window of this._windowList) {
-                        window.customJS_ding.refreshState(checkWorkspace);
+                        window.customJS_ding.refreshState(updateWorkspace);
                     }
-                    if (checkWorkspace) {
-                        // activate the top-most window
-                        let windows = global.display.get_tab_list(Meta.TabList.NORMAL_ALL, global.workspace_manager.get_active_workspace());
+                    if (updateWorkspace) {
+                        const workspace = global.workspace_manager.get_active_workspace();
                         let anyActive = false;
-                        for (let window of windows) {
-                            if ((!window.customJS_ding || !window.customJS_ding._keepAtBottom) && !window.minimized) {
-                                Main.activateWindow(window);
-                                anyActive = true;
-                                break;
+                        if (sushiFocusTarget && this._windowList.includes(sushiFocusTarget) &&
+                            sushiFocusTarget.located_on_workspace(workspace)) {
+                            Main.activateWindow(sushiFocusTarget);
+                            anyActive = true;
+                        }
+                        if (!anyActive) {
+                            const windows = global.display.get_tab_list(Meta.TabList.NORMAL_ALL, workspace);
+                            for (const window of windows) {
+                                if ((!window.customJS_ding || !window.customJS_ding._keepAtBottom) && !window.minimized) {
+                                    Main.activateWindow(window);
+                                    anyActive = true;
+                                    break;
+                                }
                             }
                         }
                         if (!anyActive) {

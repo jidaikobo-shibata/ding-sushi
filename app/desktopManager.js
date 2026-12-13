@@ -33,6 +33,7 @@ const Prefs = imports.preferences;
 const Enums = imports.enums;
 const NotifyX11UnderWayland = imports.notifyX11UnderWayland;
 const DBusUtils = imports.dbusUtils;
+const SushiPreview = imports.sushiPreview;
 const AskRenamePopup = imports.askRenamePopup;
 const ShowErrorPopup = imports.showErrorPopup;
 const TemplatesScriptsManager = imports.templatesScriptsManager;
@@ -76,6 +77,9 @@ var DesktopManager = class {
         this._popupCounter = 0;
 
         this.dbusManager = dbusManager;
+        this._sushiPreview = new SushiPreview.SushiPreview(mainApp,
+            (uri, direction) => this._selectPreviewNeighbor(uri, direction),
+            asDesktop && !this.using_X11);
         this.autoAr = new AutoAr.AutoAr(this);
 
         this.templatesMonitor = new TemplatesScriptsManager.TemplatesScriptsManager(
@@ -888,40 +892,9 @@ var DesktopManager = class {
                 this._lastSelected = selected;
                 return false;
             }
-            let selectedCoordinates = selected.getCoordinates();
-            let index;
-            let multiplier;
-            switch (symbol) {
-            case Gdk.KEY_Left:
-                index = 0;
-                multiplier = -1;
-                break;
-            case Gdk.KEY_Right:
-                index = 0;
-                multiplier = 1;
-                break;
-            case Gdk.KEY_Up:
-                index = 1;
-                multiplier = -1;
-                break;
-            case Gdk.KEY_Down:
-                index = 1;
-                multiplier = 1;
-                break;
-            }
-            let newDistance = null;
-            let newItem = null;
-            for (let item of this._fileList) {
-                let itemCoordinates = item.getCoordinates();
-                if ((selectedCoordinates[index] * multiplier) >= (itemCoordinates[index] * multiplier)) {
-                    continue;
-                }
-                let distance = Math.pow(selectedCoordinates[0] - itemCoordinates[0], 2) + Math.pow(selectedCoordinates[1] - itemCoordinates[1], 2);
-                if ((newDistance === null) || (newDistance > distance)) {
-                    newDistance = distance;
-                    newItem = item;
-                }
-            }
+            const index = (symbol === Gdk.KEY_Left || symbol === Gdk.KEY_Right) ? 0 : 1;
+            const multiplier = (symbol === Gdk.KEY_Left || symbol === Gdk.KEY_Up) ? -1 : 1;
+            let newItem = this._findNeighbor(selected, index, multiplier);
             if (newItem === null) {
                 newItem = selected;
             } else {
@@ -935,6 +908,45 @@ var DesktopManager = class {
             return false;
         }
         return false;
+    }
+
+    _findNeighbor(selected, index, multiplier) {
+        const [x, y] = selected.getCoordinates();
+        const origin = index === 0 ? x : y;
+        let nearest = null;
+        let nearestDistance = Infinity;
+        for (const item of this._fileList) {
+            const coordinates = item.getCoordinates();
+            if ((coordinates[index] - origin) * multiplier <= 0) {
+                continue;
+            }
+            const distance = (x - coordinates[0]) ** 2 + (y - coordinates[1]) ** 2;
+            if (distance < nearestDistance) {
+                nearestDistance = distance;
+                nearest = item;
+            }
+        }
+        return nearest;
+    }
+
+    _selectPreviewNeighbor(uri, direction) {
+        if (this._popupCounter !== 0) {
+            return null;
+        }
+        const selected = this._fileList.find(item => item.uri === uri);
+        if (!selected) {
+            return null;
+        }
+        const horizontal = direction === Gtk.DirectionType.LEFT || direction === Gtk.DirectionType.RIGHT;
+        const backwards = direction === Gtk.DirectionType.LEFT || direction === Gtk.DirectionType.UP;
+        const next = this._findNeighbor(selected, horizontal ? 0 : 1, backwards ? -1 : 1);
+        if (!next) {
+            return null;
+        }
+        this.unselectAll();
+        next.isKeyboardSelected = true;
+        this._lastSelected = next;
+        return next.uri;
     }
 
     onKeyPress(window, event, grid) {
@@ -999,7 +1011,9 @@ var DesktopManager = class {
             }
         } else if (selection && symbol == Gdk.KEY_space) {
             // Support previewing other grids file items.
-            DBusUtils.RemoteFileOperations.ShowFileRemote(selection[0].uri, 0, true);
+            this._setIconAsSelected(selection[0]);
+            this._lastSelected = selection[0];
+            this._sushiPreview.toggle(selection[0].uri, grid.monitorIndex);
             return true;
         } else if (isCtrl && ((symbol == Gdk.KEY_A) || (symbol == Gdk.KEY_a))) {
             this._selectAll();
@@ -1552,6 +1566,7 @@ var DesktopManager = class {
 
     _drawDesktop(fileList) {
         this._selectedFiles = this.getCurrentSelection(true);
+        const keyboardUri = this._getCurrentKeyboardIcon()?.uri;
         if (this._renameWindow) {
             // disconnect the popup from the fileItem to avoid it being
             // destroyed when the fileItem is removed from the desktop
@@ -1564,6 +1579,10 @@ var DesktopManager = class {
             for (let fileItem of fileList) {
                 if (this._selectedFiles.includes(fileItem.uri)) {
                     fileItem.setSelected();
+                }
+                if (fileItem.uri === keyboardUri) {
+                    fileItem.isKeyboardSelected = true;
+                    this._lastSelected = fileItem;
                 }
             }
         }

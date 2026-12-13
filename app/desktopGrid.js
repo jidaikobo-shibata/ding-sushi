@@ -141,6 +141,10 @@ var DesktopGrid = class extends SignalManager.SignalManager{
         this._desktopDescription = desktopDescription;
     }
 
+    get monitorIndex() {
+        return this._monitor;
+    }
+
     updateWindowGeometry() {
         this._zoom = this._desktopDescription.scaleFactor;
         this._x = this._desktopDescription.x;

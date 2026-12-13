@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+'use strict';
+
+imports.gi.versions.Gtk = '3.0';
+const {Gio, GLib, Gtk} = imports.gi;
+const System = imports.system;
+const directory = GLib.path_get_dirname(System.programPath);
+const [, source] = GLib.file_get_contents(`${directory}/../app/sushiPreview.js`);
+const subscriptions = new Map();
+const calls = [];
+const focusTargets = [];
+let shutdown;
+const {SushiPreview} = new Function('imports',
+    imports.byteArray.toString(source) + '\nreturn {SushiPreview};')({
+    gi: {
+        Gio: {
+            DBusSignalFlags: Gio.DBusSignalFlags,
+            DBus: {session: {
+                signal_subscribe(_service, _interface, signal, _path, _arg, _flags, handler) {
+                    subscriptions.set(signal, handler);
+                    return signal;
+                },
+                signal_unsubscribe(signal) {
+                    subscriptions.delete(signal);
+                },
+            }},
+        },
+        GLib,
+        Gtk,
+    },
+    dbusUtils: {
+        extensionControl: {
+            activate_action(_name, target) { focusTargets.push(target.deep_unpack()); },
+        },
+        RemoteFileOperations: {
+            ShowFileRemote(uri, close, reply) { calls.push({uri, close, reply}); },
+        },
+    },
+});
+
+function check(condition, message) {
+    if (!condition) {
+        throw new Error(message);
+    }
+}
+
+const preview = new SushiPreview({connect(_signal, handler) { shutdown = handler; }},
+    (uri, direction) => uri === 'first' && direction === Gtk.DirectionType.RIGHT ? 'second' : null,
+    true);
+
+function emit(signal, args) {
+    subscriptions.get(signal)(null, null, null, null, null, args);
+}
+
+function parentChanged(handle) {
+    emit('PropertiesChanged', new GLib.Variant('(sa{sv}as)', [
+        'org.gnome.NautilusPreviewer2', {ParentHandle: new GLib.Variant('s', handle)}, [],
+    ]));
+}
+
+function moveRight() {
+    emit('SelectionEvent', new GLib.Variant('(u)', [Gtk.DirectionType.RIGHT]));
+}
+
+preview.toggle('first', 1);
+check(focusTargets.at(-1) === 1 && !calls[0].close, 'opening arms the source monitor');
+calls[0].reply(null, null);
+parentChanged('');
+moveRight();
+check(calls[1].uri === 'second' && !calls[1].close, 'arrow updates an already open preview');
+parentChanged('');
+calls[1].reply(null, null);
+moveRight();
+check(calls.length === 2, 'grid boundary leaves the preview open');
+
+preview.toggle('second', 1);
+check(calls[2].close, 'Space on the same file toggles the preview');
+emit('PropertiesChanged', new GLib.Variant('(sa{sv}as)', [
+    'org.gnome.NautilusPreviewer2', {Visible: new GLib.Variant('b', false)}, [],
+]));
+calls[2].reply(null, null);
+moveRight();
+check(calls.length === 3 && focusTargets.length === 1, 'closing leaves focus restoration to the Shell');
+
+preview.toggle('first', 0);
+parentChanged('');
+calls[3].reply(null, null);
+parentChanged('');
+moveRight();
+check(calls.length === 4 && focusTargets.at(-1) === -1, 'another caller releases ownership even with an empty handle');
+
+preview.toggle('first', 0);
+calls[4].reply(null, new Error('Sushi is unavailable'));
+check(focusTargets.at(-1) === -1, 'failed startup clears the focus target');
+shutdown();
+check(subscriptions.size === 0, 'shutdown removes the subscriptions');
+print('PASS: Sushi navigation, asynchronous notifications, and focus ownership');
