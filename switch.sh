@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 base=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-uuid=ding-sushi@shibata.local
+uuid=ding-sushi@jidaikobo.shibata
 official=ding@rastersoft.com
 target="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$uuid"
 case "${1:-status}" in
