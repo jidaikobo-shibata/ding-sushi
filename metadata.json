@@ -1,6 +1,6 @@
 {
     "uuid": "ding-sushi@jidaikobo.shibata",
-    "name": "Sushi Preview for DING",
+    "name": "DING Sushi Preview",
     "description": "Adds Sushi file previews to Ubuntu’s Desktop Icons NG, including arrow-key navigation and desktop focus restoration.",
     "shell-version": [
         "50"

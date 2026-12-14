@@ -1,4 +1,4 @@
-# Sushi Preview for DING
+# DING Sushi Preview
 
 Ubuntu のシステム拡張 `ding@rastersoft.com`（GNOME Shell 50、GTK 3 版）を有効にしたまま、Sushi 50 の開閉、矢印キーでの切替、閉じた後のフォーカス復帰を追加する。標準 DING のソースと設定スキーマは、Ubuntu がインストールしたものを使う。
 
@@ -8,7 +8,7 @@ Ubuntu のシステム拡張 `ding@rastersoft.com`（GNOME Shell 50、GTK 3 版�
 
 ## Rename Dialog と併用するには
 
-対応する DING Rename Dialog と併用すると、Ubuntu 同梱 DING の子プロセスで名前変更モジュールも読み込む。Sushi Preview for DING を無効にした場合は、Rename Dialog 自身の起動処理を使う。
+対応する DING Rename Dialog と併用すると、Ubuntu 同梱 DING の子プロセスで名前変更モジュールも読み込む。DING Sushi Preview を無効にした場合は、Rename Dialog 自身の起動処理を使う。
 
 ## 開発と実行
 
