@@ -12,9 +12,10 @@ const directions = [Gtk.DirectionType.LEFT, Gtk.DirectionType.RIGHT,
     Gtk.DirectionType.UP, Gtk.DirectionType.DOWN];
 
 var SushiPreview = class {
-    constructor(app, selectNeighbor, restoreFocus) {
+    constructor(app, selectNeighbor, restoreFocus, usingX11 = false) {
         this._selectNeighbor = selectNeighbor;
         this._restoreFocus = restoreFocus;
+        this._handlePrefix = usingX11 ? 'ding-sushi:' : 'wayland:ding-sushi-';
         this._uri = null;
         this._request = null;
 
@@ -70,11 +71,11 @@ var SushiPreview = class {
     }
 
     _show(uri, closeIfShown) {
-        // Sushi 50 echoes ParentHandle even when it leaves the window unparented.
-        // A distinct value identifies our update if concurrent ShowFile calls are
-        // batched. A close only announces Visible=false.
+        // Sushi 50 recognizes the wayland: prefix and echoes ParentHandle.
+        // Mutter leaves the preview unparented for an unexported handle. The
+        // unique value identifies our update even when Sushi batches notifications.
         const request = {
-            handle: `ding-sushi:${GLib.uuid_string_random()}`,
+            handle: this._handlePrefix + GLib.uuid_string_random(),
             replied: false,
             parentChanged: false,
             timeoutId: 0,

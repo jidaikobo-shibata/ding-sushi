@@ -47,7 +47,7 @@ function install() {
         this._lastSelected = selected;
         this._sushiPreview ??= new SushiPreview(this.mainApp,
             (uri, direction) => movePreviewSelection(this, uri, direction),
-            this._asDesktop && !this.using_X11);
+            this._asDesktop && !this.using_X11, this.using_X11);
         this._sushiPreview.toggle(selected.uri, grid._monitor);
         return true;
     };

@@ -65,6 +65,7 @@ function moveRight() {
 
 preview.toggle('first', 1);
 check(focusTargets.at(-1) === 1 && !calls[0].close, 'opening arms the source monitor');
+check(calls[0].handle.startsWith('wayland:ding-sushi-'), 'Sushi recognizes the Wayland handle type');
 calls[0].reply(null, null);
 parentChanged(calls[0].handle);
 moveRight();
