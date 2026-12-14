@@ -2,7 +2,8 @@
 'use strict';
 
 imports.gi.versions.Gtk = '3.0';
-const {Gio, GLib, Gtk} = imports.gi;
+imports.gi.versions.Gdk = '3.0';
+const {Gdk, Gio, GLib, Gtk} = imports.gi;
 const System = imports.system;
 const directory = GLib.path_get_dirname(System.programPath);
 const [, source] = GLib.file_get_contents(`${directory}/../app/sushiPreview.js`);
@@ -95,3 +96,49 @@ check(focusTargets.at(-1) === -1, 'failed startup clears the focus target');
 shutdown();
 check(subscriptions.size === 0, 'shutdown removes the subscriptions');
 print('PASS: Sushi navigation, asynchronous notifications, and focus ownership');
+
+imports.searchPath.unshift(`${directory}/../app`);
+const {DesktopManager} = imports.desktopManager;
+const {Selection} = imports.enums;
+const manager = Object.create(DesktopManager.prototype);
+const makeItem = (uri, y) => ({
+    uri,
+    isSelected: false,
+    isKeyboardSelected: false,
+    getCoordinates() { return [0, y]; },
+    setSelected() { this.isSelected = true; },
+    unsetSelected() { this.isSelected = false; },
+});
+const first = makeItem('first', 0);
+const second = makeItem('second', 1);
+const third = makeItem('third', 2);
+const fourth = makeItem('fourth', 3);
+const opened = [];
+manager._fileList = [second, third, first, fourth];
+manager._popupCounter = 0;
+manager._sushiPreview = {toggle(uri) { opened.push(uri); }};
+const grid = {monitorIndex: 0};
+const key = symbol => ({
+    get_state: () => [true, 0],
+    get_keyval: () => [true, symbol],
+});
+function click(item) {
+    manager.selected(item, Selection.ALONE);
+    manager.selected(item, Selection.RELEASE);
+}
+function space() {
+    manager.onKeyPress(null, key(Gdk.KEY_space), grid);
+}
+
+click(first);
+space();
+for (let i = 0; i < 3; i++) {
+    manager.onKeyRelease(key(Gdk.KEY_Down), grid);
+    space();
+}
+check(opened.join() === 'first,second,third,fourth', 'Space follows the keyboard even when the clicked item remains selected');
+check(manager.getCurrentSelection(false).includes(first), 'preview preserves the clicked selection');
+click(third);
+space();
+check(opened.at(-1) === 'third', 'a new click supersedes the previous keyboard position');
+print('PASS: Space follows arrow navigation and subsequent clicks');

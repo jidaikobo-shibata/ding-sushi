@@ -1011,9 +1011,10 @@ var DesktopManager = class {
             }
         } else if (selection && symbol == Gdk.KEY_space) {
             // Support previewing other grids file items.
-            this._setIconAsSelected(selection[0]);
-            this._lastSelected = selection[0];
-            this._sushiPreview.toggle(selection[0].uri, grid.monitorIndex);
+            const item = this._getCurrentKeyboardIcon() ?? selection[0];
+            this._setIconAsSelected(item);
+            this._lastSelected = item;
+            this._sushiPreview.toggle(item.uri, grid.monitorIndex);
             return true;
         } else if (isCtrl && ((symbol == Gdk.KEY_A) || (symbol == Gdk.KEY_a))) {
             this._selectAll();
@@ -1399,6 +1400,8 @@ var DesktopManager = class {
                     }
                 }
             }
+            this._setIconAsSelected(fileItem);
+            this._lastSelected = fileItem;
             break;
         case Enums.Selection.WITH_SHIFT:
             fileItem.toggleSelected();
