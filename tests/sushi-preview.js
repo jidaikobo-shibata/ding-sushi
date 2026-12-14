@@ -142,3 +142,19 @@ click(third);
 space();
 check(opened.at(-1) === 'third', 'a new click supersedes the previous keyboard position');
 print('PASS: Space follows arrow navigation and subsequent clicks');
+
+manager.selected(second, Selection.WITH_SHIFT);
+manager.selected(third, Selection.WITH_SHIFT);
+check(manager.getCurrentSelection(false).map(item => item.uri).join() === 'second',
+    'modifier click removes the active icon and preserves the other selected file');
+space();
+check(opened.at(-1) === 'second', 'Space skips the deselected file');
+manager.onKeyRelease(key(Gdk.KEY_Down), grid);
+manager.selected(third, Selection.WITH_SHIFT);
+check(manager.getCurrentSelection(false).map(item => item.uri).join() === 'second',
+    'modifier click also removes an icon selected only by keyboard');
+space();
+manager.selected(fourth, Selection.RIGHT_BUTTON);
+check(manager.getCurrentSelection(false).map(item => item.uri).join() === 'fourth',
+    'replacing the selection by right-click drops the previous keyboard target');
+print('PASS: pointer deselection keeps the action targets in sync');

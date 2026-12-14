@@ -1404,7 +1404,15 @@ var DesktopManager = class {
             this._lastSelected = fileItem;
             break;
         case Enums.Selection.WITH_SHIFT:
-            fileItem.toggleSelected();
+            if (fileItem.isSelected || fileItem.isKeyboardSelected) {
+                fileItem.unsetSelected();
+                fileItem.isKeyboardSelected = false;
+                if (this._lastSelected === fileItem) {
+                    this._lastSelected = null;
+                }
+            } else {
+                fileItem.setSelected();
+            }
             break;
         case Enums.Selection.RIGHT_BUTTON:
             if (!fileItem.isSelected) {
@@ -1415,6 +1423,8 @@ var DesktopManager = class {
                         item.unsetSelected();
                     }
                 }
+                this._setIconAsSelected(fileItem);
+                this._lastSelected = fileItem;
             }
             break;
         case Enums.Selection.ENTER:
