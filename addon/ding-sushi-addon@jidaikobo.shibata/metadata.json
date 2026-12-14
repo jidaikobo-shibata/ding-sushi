@@ -1,6 +1,0 @@
-{
-    "uuid": "ding-sushi-addon@jidaikobo.shibata",
-    "name": "Sushi for Ubuntu Desktop Icons (prototype)",
-    "description": "Adds Sushi 50 preview support to the Ubuntu GTK 3 version of Desktop Icons NG.",
-    "shell-version": ["50"]
-}

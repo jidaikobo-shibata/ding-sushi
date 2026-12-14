@@ -97,7 +97,7 @@ shutdown();
 check(subscriptions.size === 0, 'shutdown removes the subscriptions');
 print('PASS: Sushi navigation, asynchronous notifications, and focus ownership');
 
-imports.searchPath.unshift(`${directory}/../app`);
+imports.searchPath.unshift(`${directory}/../legacy/app`);
 const {DesktopManager} = imports.desktopManager;
 const {Selection} = imports.enums;
 const manager = Object.create(DesktopManager.prototype);

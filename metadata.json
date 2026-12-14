@@ -1,13 +1,8 @@
 {
-    "description": "Adds icons to the desktop. Fork of the original Desktop Icons extension, with several enhancements .",
-    "name": "Desktop Icons NG (Sushi local fix)",
-    "shell-version": [
-        "46",
-        "47",
-        "48",
-        "49",
-        "50"
-    ],
     "uuid": "ding-sushi@jidaikobo.shibata",
-    "url": "https://gitlab.com/rastersoft/desktop-icons-ng"
+    "name": "Sushi Preview for DING",
+    "description": "Adds Sushi file previews to Ubuntu’s Desktop Icons NG, including arrow-key navigation and desktop focus restoration.",
+    "shell-version": [
+        "50"
+    ]
 }
