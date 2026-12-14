@@ -34,7 +34,7 @@ const {SushiPreview} = new Function('imports',
             activate_action(_name, target) { focusTargets.push(target.deep_unpack()); },
         },
         RemoteFileOperations: {
-            ShowFileRemote(uri, close, reply) { calls.push({uri, close, reply}); },
+            ShowFileRemote(uri, close, reply, handle) { calls.push({uri, close, reply, handle}); },
         },
     },
 });
@@ -66,10 +66,11 @@ function moveRight() {
 preview.toggle('first', 1);
 check(focusTargets.at(-1) === 1 && !calls[0].close, 'opening arms the source monitor');
 calls[0].reply(null, null);
-parentChanged('');
+parentChanged(calls[0].handle);
 moveRight();
 check(calls[1].uri === 'second' && !calls[1].close, 'arrow updates an already open preview');
-parentChanged('');
+check(calls[1].handle !== calls[0].handle, 'each update has a distinct handle');
+parentChanged(calls[1].handle);
 calls[1].reply(null, null);
 moveRight();
 check(calls.length === 2, 'grid boundary leaves the preview open');
@@ -84,14 +85,21 @@ moveRight();
 check(calls.length === 3 && focusTargets.length === 1, 'closing leaves focus restoration to the Shell');
 
 preview.toggle('first', 0);
-parentChanged('');
+parentChanged(calls[3].handle);
 calls[3].reply(null, null);
 parentChanged('');
 moveRight();
 check(calls.length === 4 && focusTargets.at(-1) === -1, 'another caller releases ownership even with an empty handle');
 
 preview.toggle('first', 0);
-calls[4].reply(null, new Error('Sushi is unavailable'));
+parentChanged('');
+calls[4].reply(null, null);
+moveRight();
+check(calls.length === 5 && focusTargets.at(-1) === -1,
+    'a concurrent foreign update cannot confirm our pending request');
+
+preview.toggle('first', 0);
+calls[5].reply(null, new Error('Sushi is unavailable'));
 check(focusTargets.at(-1) === -1, 'failed startup clears the focus target');
 shutdown();
 check(subscriptions.size === 0, 'shutdown removes the subscriptions');

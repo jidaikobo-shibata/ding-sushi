@@ -70,9 +70,15 @@ var SushiPreview = class {
     }
 
     _show(uri, closeIfShown) {
-        // Sushi announces ParentHandle on every successful update, even for
-        // callers that pass an empty handle. A close only announces Visible=false.
-        const request = {replied: false, parentChanged: false, timeoutId: 0};
+        // Sushi 50 echoes ParentHandle even when it leaves the window unparented.
+        // A distinct value identifies our update if concurrent ShowFile calls are
+        // batched. A close only announces Visible=false.
+        const request = {
+            handle: `ding-sushi:${GLib.uuid_string_random()}`,
+            replied: false,
+            parentChanged: false,
+            timeoutId: 0,
+        };
         this._request = request;
         this._uri = uri;
         request.timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 3, () => {
@@ -90,7 +96,7 @@ var SushiPreview = class {
                 request.replied = true;
                 this._completeUpdate(request);
             }
-        });
+        }, request.handle);
     }
 
     _propertiesChanged(changes) {
@@ -101,7 +107,7 @@ var SushiPreview = class {
             // The Shell uses the window's unmanaging signal for focus restoration.
             this._forget(false);
         } else if (changes.ParentHandle) {
-            if (changes.ParentHandle.deep_unpack() === '' && this._request && !this._request.parentChanged) {
+            if (changes.ParentHandle.deep_unpack() === this._request?.handle) {
                 this._request.parentChanged = true;
                 this._completeUpdate(this._request);
             } else {

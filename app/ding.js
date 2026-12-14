@@ -57,16 +57,18 @@ if (!DBusInterfaces[previewer] && DBusInterfaces[legacyName]?.includes('ParentXi
     const init = dbus.init;
     dbus.init = function () {
         const manager = init();
-        dbus.RemoteFileOperations.ShowFileRemote = function (uri, xidOrClose, closeOrCallback, callback) {
+        dbus.RemoteFileOperations.ShowFileRemote = function (uri, xidOrClose, closeOrCallback, callbackOrHandle) {
             // Stock DING passes an XID. The shared Sushi controller passes a toggle flag.
-            const closeIfShown = typeof xidOrClose === 'boolean' ? xidOrClose : closeOrCallback;
-            const reply = typeof xidOrClose === 'boolean' ? closeOrCallback : callback;
+            const fromController = typeof xidOrClose === 'boolean';
+            const closeIfShown = fromController ? xidOrClose : closeOrCallback;
+            const reply = fromController ? closeOrCallback : callbackOrHandle;
+            const parentHandle = fromController ? callbackOrHandle : '';
             const proxy = this.gnomeNautilusPreviewManager.proxy;
             if (!proxy) {
                 this._sendNoProxyError(reply);
                 return;
             }
-            proxy.ShowFileRemote(uri, '', closeIfShown, '', (result, error) => {
+            proxy.ShowFileRemote(uri, parentHandle, closeIfShown, '', (result, error) => {
                 if (error) {
                     console.error(error, 'Error previewing file');
                 }

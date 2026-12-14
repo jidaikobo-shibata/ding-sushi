@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
@@ -8,6 +9,8 @@ import {PreviewFocus} from './focus.js';
 
 const DING_UUID = 'ding@rastersoft.com';
 const DING_PATH = '/usr/share/gnome-shell/extensions/ding@rastersoft.com';
+const MAX_START_FAILURES = 2;
+const STARTUP_TIME = 10 * GLib.USEC_PER_SEC;
 
 export default class SushiAddon extends Extension {
     enable() {
@@ -56,27 +59,87 @@ export default class SushiAddon extends Extension {
         const launchDesktop = ding.launchDesktop;
         const addon = this;
         const launch = function () {
-            if (!addon._focus && this.data?.actionGroup) {
-                addon._focus = new PreviewFocus(this.data.actionGroup,
-                    () => this.data.x11Manager?._windowList ?? []);
-            }
-            // DING reads path synchronously when constructing the child arguments.
-            const bootstrap = addon._rename ? GLib.build_filenamev([addon.path, 'combined']) : addon.path;
-            Object.defineProperty(this, 'path', {value: bootstrap, configurable: true});
-            try {
-                return launchDesktop.call(this);
-            } finally {
-                delete this.path;
-            }
+            return addon._launchDesktop(this, launchDesktop);
         };
+        this._startFailures = 0;
         this._ding = ding;
         this._launch = launch;
         ding.launchDesktop = launch;
         this._restart(ding);
     }
 
+    _launchDesktop(ding, original) {
+        if (this._startFailures >= MAX_START_FAILURES)
+            return original.call(ding);
+
+        const bootstrap = this._rename ? GLib.build_filenamev([this.path, 'combined']) : this.path;
+        const executable = GLib.build_filenamev([bootstrap, 'app', 'ding.js']);
+        if (!GLib.file_test(executable, GLib.FileTest.IS_REGULAR) ||
+            !GLib.file_test(executable, GLib.FileTest.IS_EXECUTABLE)) {
+            this._useStockLauncher(`missing or non-executable bootstrap: ${executable}`);
+            return original.call(ding);
+        }
+
+        if (!this._focus && ding.data?.actionGroup) {
+            this._focus = new PreviewFocus(ding.data.actionGroup,
+                () => ding.data.x11Manager?._windowList ?? []);
+        }
+        const startedAt = GLib.get_monotonic_time();
+        // DING reads path synchronously when constructing the child arguments.
+        Object.defineProperty(ding, 'path', {value: bootstrap, configurable: true});
+        try {
+            original.call(ding);
+        } catch (error) {
+            this._useStockLauncher(error.message);
+        } finally {
+            delete ding.path;
+        }
+        if (this._startFailures >= MAX_START_FAILURES)
+            return original.call(ding);
+
+        const child = ding.data?.currentProcess?.subprocess;
+        if (!child) {
+            // DING already scheduled a retry after the failed spawn.
+            this._recordStartFailure();
+            return;
+        }
+
+        const wait = new Gio.Cancellable();
+        this._launchWait = wait;
+        child.wait_async(wait, (process, result) => {
+            try {
+                process.wait_finish(result);
+            } catch (error) {
+                if (!wait.is_cancelled())
+                    console.warn(`DING Sushi Preview: could not watch the DING process: ${error.message}`);
+                return;
+            }
+            if (this._launchWait !== wait)
+                return;
+            this._launchWait = null;
+            if (GLib.get_monotonic_time() - startedAt < STARTUP_TIME)
+                this._recordStartFailure();
+            else
+                this._startFailures = 0;
+        });
+    }
+
+    _recordStartFailure() {
+        if (++this._startFailures >= MAX_START_FAILURES)
+            this._useStockLauncher('repeated DING startup failures');
+    }
+
+    _useStockLauncher(reason) {
+        this._startFailures = MAX_START_FAILURES;
+        this._focus?.destroy();
+        this._focus = null;
+        console.warn(`DING Sushi Preview: using the standard DING launcher (${reason})`);
+    }
+
     _detach() {
         const ding = this._ding;
+        this._launchWait?.cancel();
+        this._launchWait = null;
         this._focus?.destroy();
         this._focus = null;
         if (ding && ding.launchDesktop === this._launch) {
@@ -88,6 +151,8 @@ export default class SushiAddon extends Extension {
     }
 
     _restart(ding) {
+        this._launchWait?.cancel();
+        this._launchWait = null;
         // DING owns the child and relaunches it through its existing exit handler.
         if (ding.data?.isEnabled) {
             ding.data.currentProcess?.subprocess?.send_signal(15);
