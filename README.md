@@ -1,29 +1,31 @@
 # DING Sushi Preview
 
-Ubuntu のシステム拡張 `ding@rastersoft.com`（GNOME Shell 50、GTK 3 版）を有効にしたまま、Sushi 50 の開閉、矢印キーでの切替、閉じた後のフォーカス復帰を追加する。標準 DING のソースと設定スキーマは、Ubuntu がインストールしたものを使う。
+Adds Sushi file previews to Ubuntu's built-in Desktop Icons NG (DING).
+Press **Space** to open or close a preview, and use the **arrow keys**
+to preview a nearby desktop file. Closing the preview returns keyboard
+focus to the desktop.
 
-補助拡張は、DING が起動する GJS 子プロセスの入口を一時的に差し替える。子プロセスでは旧プレビュー API の定義と呼び出しだけを置き換え、入力処理やファイル操作を含む DING 本体を通常どおり読み込む。無効化時には DING の元の起動処理に戻す。
+## Requirements
 
-2026-12-14 に分離した GNOME Shell 50 で、Space による実際の Sushi プレビューの開閉、F2 によるテストファイルの改名、無効化と再有効化による DING の起動処理の切り替えを確認した。
+- Ubuntu with GNOME Shell 50 on Wayland
+- Ubuntu's GTK 3 version of Desktop Icons NG (`ding@rastersoft.com`), enabled
+- Sushi 50 (Ubuntu package `gnome-sushi`)
 
-## Rename Dialog と併用するには
+## Installation
 
-対応する DING Rename Dialog と併用すると、Ubuntu 同梱 DING の子プロセスで名前変更モジュールも読み込む。DING Sushi Preview を無効にした場合は、Rename Dialog 自身の起動処理を使う。
+From the repository root, build and install the extension bundle:
 
-## 開発と実行
+```sh
+bash scripts/pack.sh
+gnome-extensions install ding-sushi@jidaikobo.shibata.shell-extension.zip
+```
 
-リポジトリ直下の UUID は `ding-sushi@jidaikobo.shibata`。ユーザー拡張ディレクトリの同名の場所にリポジトリを置き、開発と実行に共用する。従来の DING 派生版は `legacy/` に保管している。
+Log out and back in, then enable **DING Sushi Preview** in the Extensions app.
 
-開発中は普段のセッションと別の Wayland、D-Bus、設定、デスクトップフォルダーで検証する。普段のセッションで GNOME Shell 側のコードを再読み込みする際は、ログアウトして再ログインする。配布物や検証用コピーには、実行に必要な `metadata.json`、`extension.js`、`focus.js`、`app/`、`combined/`、および `LICENSE` を含め、内部のシンボリックリンクを実体化する。
+The add-on uses the installed DING code. It temporarily replaces DING's
+launcher and falls back to the original launcher if the add-on cannot start.
+It can run alongside [DING Rename Dialog](https://github.com/jidaikobo-shibata/ding-rename-dialog).
 
-2026-12-14 に、他のアプリが開いている状態で Space、矢印キー、Space の順に操作し、デスクトップへフォーカスが戻ることを確認した。F2 で独立した名前変更画面が開き、最後にプレビューしたファイルが改名されることを一時ファイルと D-Bus の呼び出しで確認した。別のクライアントが既存のプレビューを順に引き継ぐ場合も、元のデスクトップへフォーカスを戻さないことを確認した。
+## License
 
-通常の GNOME セッションでも、UUID 統一前の補助拡張でプレビューの連続操作を利用者が確認済み。矢印キーで移動した後の F2 の対象選択は DING Rename Dialog 側で扱う。
-
-## 配布 ZIP
-
-リポジトリ直下で `bash scripts/pack.sh /path/to/output-directory` を実行する。出力先には既存のディレクトリを指定する。省略するとカレントディレクトリに作成する。スクリプトが同梱ファイルを一時ディレクトリに集め、ランチャーのリンクを実体化してから `gnome-extensions pack` を実行する。
-
-起動ファイルが使えない場合や、差し替えた DING が連続して起動に失敗した場合は、標準の起動処理に戻す。プレビュー更新ごとに Sushi 50 の `ParentHandle` の通知を照合して、別クライアントの更新を検出する。Sushi はプレビューを独立したウィンドウとして表示し、空のハンドルを渡した場合と同様に、親ウィンドウ種別の警告をログに出す。Ubuntu 同梱 DING や Sushi の更新時は、起動処理と通知の互換性を再確認する。
-
-DING の非公開な起動処理に依存するため、配布を判断する前に DING 本体へ Sushi 50 対応や連携口を提案する方法も検討する。
+[GPL-3.0-or-later](LICENSE)
