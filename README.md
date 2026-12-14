@@ -15,16 +15,7 @@ focus to the desktop.
 - Ubuntu's GTK 3 version of Desktop Icons NG (`ding@rastersoft.com`), enabled
 - Sushi 50 (Ubuntu package `gnome-sushi`)
 
-## Installation
-
-From the repository root, build and install the extension bundle:
-
-```sh
-bash scripts/pack.sh
-gnome-extensions install ding-sushi@jidaikobo.shibata.shell-extension.zip
-```
-
-Log out and back in, then enable **DING Sushi Preview** in the Extensions app.
+## How it works
 
 The add-on uses the installed DING code. It temporarily replaces DING's
 launcher and falls back to the original launcher if the add-on cannot start.
