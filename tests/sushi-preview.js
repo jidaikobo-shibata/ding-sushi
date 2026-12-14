@@ -107,9 +107,12 @@ shutdown();
 check(subscriptions.size === 0, 'shutdown removes the subscriptions');
 print('PASS: Sushi navigation, asynchronous notifications, and focus ownership');
 
-imports.searchPath.unshift(`${directory}/../legacy/app`);
+imports.searchPath.unshift(`${directory}/../app`,
+    '/usr/share/gnome-shell/extensions/ding@rastersoft.com/app');
 const {DesktopManager} = imports.desktopManager;
 const {Selection} = imports.enums;
+const {install, movePreviewSelection} = imports.previewBindings;
+install();
 const manager = Object.create(DesktopManager.prototype);
 const makeItem = (uri, y) => ({
     uri,
@@ -118,6 +121,7 @@ const makeItem = (uri, y) => ({
     getCoordinates() { return [0, y]; },
     setSelected() { this.isSelected = true; },
     unsetSelected() { this.isSelected = false; },
+    toggleSelected() { this.isSelected = !this.isSelected; },
 });
 const first = makeItem('first', 0);
 const second = makeItem('second', 1);
@@ -127,7 +131,7 @@ const opened = [];
 manager._fileList = [second, third, first, fourth];
 manager._popupCounter = 0;
 manager._sushiPreview = {toggle(uri) { opened.push(uri); }};
-const grid = {monitorIndex: 0};
+const grid = {_monitor: 0};
 const key = symbol => ({
     get_state: () => [true, 0],
     get_keyval: () => [true, symbol],
@@ -168,3 +172,10 @@ manager.selected(fourth, Selection.RIGHT_BUTTON);
 check(manager.getCurrentSelection(false).map(item => item.uri).join() === 'fourth',
     'replacing the selection by right-click drops the previous keyboard target');
 print('PASS: pointer deselection keeps the action targets in sync');
+
+click(first);
+const next = movePreviewSelection(manager, 'first', Gtk.DirectionType.DOWN);
+check(next === 'second' && manager._lastSelected === second &&
+    manager.getCurrentSelection(false).map(item => item.uri).join() === 'second',
+    'Sushi navigation moves the DING selection to the previewed item');
+print('PASS: Sushi arrows update the current DING selection');
