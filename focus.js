@@ -19,6 +19,7 @@ export class PreviewFocus {
         this._childProcess = childProcess;
         this._windows = windows;
         this._monitor = -1;
+        this._unmanagedId = 0;
         this._restoreId = 0;
         this._requestSerial = 0;
         this._appliedSerial = 0;
@@ -83,6 +84,10 @@ export class PreviewFocus {
         }
         if (this._window) {
             this._window.disconnect(this._unmanagingId);
+            if (this._unmanagedId) {
+                this._window.disconnect(this._unmanagedId);
+                this._unmanagedId = 0;
+            }
             this._window = null;
         }
         this._monitor = monitor;
@@ -102,20 +107,27 @@ export class PreviewFocus {
             const workspace = global.workspace_manager.get_active_workspace();
             const source = this._windows().find(candidate =>
                 candidate.customJS_ding?.keepAtBottom && candidate.get_monitor() === this._monitor);
-            const restore = source?.located_on_workspace(workspace) &&
-                (window.has_focus() || source.has_focus());
-            this._arm(-1);
-            if (restore) {
+            if (!source?.located_on_workspace(workspace) ||
+                (!window.has_focus() && !source.has_focus())) {
+                this._arm(-1);
+                return;
+            }
+            this._unmanagedId = window.connect_after('unmanaged', () => {
+                this._arm(-1);
+                // Mutter has picked its default focus window by this point.
+                const fallback = global.display.get_focus_window();
                 // Stock DING queues its ordinary focus policy at PRIORITY_LOW.
                 this._restoreId = GLib.idle_add(GLib.PRIORITY_LOW + 1, () => {
                     this._restoreId = 0;
                     if (global.workspace_manager.get_active_workspace() === workspace &&
+                        global.display.get_focus_window() === fallback &&
+                        source.located_on_workspace(workspace) &&
                         this._windows().includes(source) && !Main.overview.visible) {
                         Main.activateWindow(source);
                     }
                     return GLib.SOURCE_REMOVE;
                 });
-            }
+            });
         });
     }
 }
