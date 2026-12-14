@@ -140,7 +140,9 @@ var SushiPreview = class {
     }
 
     _setFocusTarget(monitorIndex) {
-        DBusUtils.extensionControl.activate_action('sushiPreviewMonitor',
-            new GLib.Variant('i', monitorIndex));
+        const control = 'com.rastersoft.dingextension';
+        Gio.DBus.session.call(control, '/com/rastersoft/dingextension/SushiPreview',
+            `${control}.SushiPreview`, 'SetMonitor', new GLib.Variant('(i)', [monitorIndex]),
+            null, Gio.DBusCallFlags.NO_AUTO_START, 1000, null, null);
     }
 };

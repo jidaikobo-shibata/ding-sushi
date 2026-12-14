@@ -5,29 +5,75 @@ import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 const SUSHI_ID = 'org.gnome.NautilusPreviewer';
-const ACTION = 'sushiPreviewMonitor';
+const FOCUS_PATH = '/com/rastersoft/dingextension/SushiPreview';
+const FOCUS_XML = `<node>
+    <interface name="com.rastersoft.dingextension.SushiPreview">
+        <method name="SetMonitor">
+            <arg type="i" direction="in"/>
+        </method>
+    </interface>
+</node>`;
 
 export class PreviewFocus {
-    constructor(group, windows) {
-        this._group = group;
+    constructor(connection, childProcess, windows) {
+        this._childProcess = childProcess;
         this._windows = windows;
         this._monitor = -1;
         this._restoreId = 0;
+        this._requestSerial = 0;
+        this._appliedSerial = 0;
+        this._cancellable = new Gio.Cancellable();
+        this._endpoint = Gio.DBusExportedObject.wrapJSObject(FOCUS_XML, {
+            SetMonitorAsync: ([monitor], invocation) => this._setMonitor(monitor, invocation),
+        });
+        this._endpoint.export(connection, FOCUS_PATH);
         this._mapId = global.window_manager.connect_after('map', (_manager, actor) => {
             this._watch(actor.get_meta_window());
         });
-        const action = new Gio.SimpleAction({
-            name: ACTION,
-            parameter_type: new GLib.VariantType('i'),
-        });
-        action.connect('activate', (_action, target) => this._arm(target.deep_unpack()));
-        group.add_action(action);
     }
 
     destroy() {
+        this._endpoint.unexport();
+        this._cancellable.cancel();
         this._arm(-1);
         global.window_manager.disconnect(this._mapId);
-        this._group.remove_action(ACTION);
+    }
+
+    _setMonitor(monitor, invocation) {
+        if (monitor < -1 || monitor >= Main.layoutManager.monitors.length) {
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.InvalidArgs', 'Invalid monitor');
+            return;
+        }
+        const child = this._childProcess();
+        const pid = child?.get_identifier();
+        if (!pid) {
+            invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'DING is not running');
+            return;
+        }
+        const serial = ++this._requestSerial;
+        const connection = invocation.get_connection();
+        connection.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+            'GetConnectionUnixProcessID', new GLib.Variant('(s)', [invocation.get_sender()]),
+            new GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 1000, this._cancellable,
+            (bus, result) => {
+                let senderPid;
+                try {
+                    [senderPid] = bus.call_finish(result).deep_unpack();
+                } catch {
+                    invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'Cannot verify caller');
+                    return;
+                }
+                if (this._cancellable.is_cancelled() || child !== this._childProcess() ||
+                    String(senderPid) !== pid || child.get_identifier() !== pid) {
+                    invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied', 'Caller is not the DING child');
+                    return;
+                }
+                if (serial > this._appliedSerial) {
+                    this._appliedSerial = serial;
+                    this._arm(monitor);
+                }
+                invocation.return_value(null);
+            });
     }
 
     _arm(monitor) {

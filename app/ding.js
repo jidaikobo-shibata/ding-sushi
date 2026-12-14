@@ -5,7 +5,7 @@
 imports.gi.versions.Gtk = '3.0';
 imports.gi.versions.Gdk = '3.0';
 
-const GLib = imports.gi.GLib;
+const {Gio, GLib} = imports.gi;
 const stockApp = '/usr/share/gnome-shell/extensions/ding@rastersoft.com/app';
 const pathOption = ARGV.indexOf('-P');
 if (pathOption < 0 || pathOption + 1 >= ARGV.length) {
@@ -16,13 +16,26 @@ const combined = GLib.path_get_basename(GLib.path_get_dirname(bootstrap)) === 'c
 ARGV[pathOption + 1] = stockApp;
 imports.searchPath.unshift(stockApp);
 
-if (combined) {
-    const renameApp = GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell',
-        'extensions', 'ding-rename-dialog@jidaikobo.shibata', 'app']);
+const renameRoot = GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell',
+    'extensions', 'ding-rename-dialog@jidaikobo.shibata']);
+const renameApp = GLib.build_filenamev([renameRoot, 'app']);
+const renameModule = GLib.build_filenamev([renameApp, 'askRenamePopup.js']);
+
+function isDirectFileType(path, type) {
+    return Gio.File.new_for_path(path).query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null) === type;
+}
+
+if (combined && isDirectFileType(renameRoot, Gio.FileType.DIRECTORY) &&
+    isDirectFileType(renameApp, Gio.FileType.DIRECTORY) &&
+    isDirectFileType(renameModule, Gio.FileType.REGULAR)) {
     // Match Rename Dialog's own bootstrap, including its guarded shutdown.
     imports.searchPath.unshift(renameApp);
-    const {requestShutdown} = imports.askRenamePopup;
-    imports.searchPath.shift();
+    let requestShutdown;
+    try {
+        ({requestShutdown} = imports.askRenamePopup);
+    } finally {
+        imports.searchPath.shift();
+    }
     imports.gi.GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, 15, () => {
         requestShutdown(() => {
             const application = imports.gi.Gio.Application.get_default();

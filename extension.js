@@ -9,6 +9,7 @@ import {PreviewFocus} from './focus.js';
 
 const DING_UUID = 'ding@rastersoft.com';
 const DING_PATH = '/usr/share/gnome-shell/extensions/ding@rastersoft.com';
+const RENAME_UUID = 'ding-rename-dialog@jidaikobo.shibata';
 const MAX_START_FAILURES = 2;
 const STARTUP_TIME = 10 * GLib.USEC_PER_SEC;
 
@@ -31,7 +32,7 @@ export default class SushiAddon extends Extension {
     }
 
     setRenameDialogEnabled(enabled) {
-        if (!this._stateId) {
+        if (!this._stateId || (enabled && !this._renameProviderIsActive())) {
             return false;
         }
         this._sync();
@@ -42,6 +43,13 @@ export default class SushiAddon extends Extension {
             }
         }
         return this._ding !== null;
+    }
+
+    _renameProviderIsActive() {
+        const extension = Main.extensionManager.lookup(RENAME_UUID);
+        const path = GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell', 'extensions', RENAME_UUID]);
+        return (extension?.state === ExtensionState.ACTIVE || extension?.state === ExtensionState.ACTIVATING) &&
+            extension.path === path;
     }
 
     _sync() {
@@ -72,7 +80,8 @@ export default class SushiAddon extends Extension {
         if (this._startFailures >= MAX_START_FAILURES)
             return original.call(ding);
 
-        const bootstrap = this._rename ? GLib.build_filenamev([this.path, 'combined']) : this.path;
+        const bootstrap = this._rename && this._renameProviderIsActive()
+            ? GLib.build_filenamev([this.path, 'combined']) : this.path;
         const executable = GLib.build_filenamev([bootstrap, 'app', 'ding.js']);
         if (!GLib.file_test(executable, GLib.FileTest.IS_REGULAR) ||
             !GLib.file_test(executable, GLib.FileTest.IS_EXECUTABLE)) {
@@ -80,9 +89,17 @@ export default class SushiAddon extends Extension {
             return original.call(ding);
         }
 
-        if (!this._focus && ding.data?.actionGroup) {
-            this._focus = new PreviewFocus(ding.data.actionGroup,
-                () => ding.data.x11Manager?._windowList ?? []);
+        this._focus?.destroy();
+        this._focus = null;
+        if (ding.data?.dbusConnection) {
+            try {
+                this._focus = new PreviewFocus(ding.data.dbusConnection,
+                    () => ding.data.currentProcess?.subprocess,
+                    () => ding.data.x11Manager?._windowList ?? []);
+            } catch (error) {
+                this._useStockLauncher(error.message);
+                return original.call(ding);
+            }
         }
         const startedAt = GLib.get_monotonic_time();
         // DING reads path synchronously when constructing the child arguments.

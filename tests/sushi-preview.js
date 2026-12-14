@@ -16,7 +16,11 @@ const {SushiPreview} = new Function('imports',
     gi: {
         Gio: {
             DBusSignalFlags: Gio.DBusSignalFlags,
+            DBusCallFlags: Gio.DBusCallFlags,
             DBus: {session: {
+                call(_service, _path, _interface, _method, target) {
+                    focusTargets.push(target.deep_unpack()[0]);
+                },
                 signal_subscribe(_service, _interface, signal, _path, _arg, _flags, handler) {
                     subscriptions.set(signal, handler);
                     return signal;
@@ -30,9 +34,6 @@ const {SushiPreview} = new Function('imports',
         Gtk,
     },
     dbusUtils: {
-        extensionControl: {
-            activate_action(_name, target) { focusTargets.push(target.deep_unpack()); },
-        },
         RemoteFileOperations: {
             ShowFileRemote(uri, close, reply, handle) { calls.push({uri, close, reply, handle}); },
         },
