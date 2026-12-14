@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import GLib from 'gi://GLib';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
+import {PreviewFocus} from './focus.js';
 
 const DING_UUID = 'ding@rastersoft.com';
 const DING_PATH = '/usr/share/gnome-shell/extensions/ding@rastersoft.com';
 
 export default class SushiAddon extends Extension {
     enable() {
+        this._rename = false;
         this._stateId = Main.extensionManager.connect('extension-state-changed', (_manager, extension) => {
             if (extension.uuid === DING_UUID) {
                 this._sync();
@@ -21,6 +24,21 @@ export default class SushiAddon extends Extension {
         Main.extensionManager.disconnect(this._stateId);
         this._stateId = null;
         this._detach();
+        this._rename = false;
+    }
+
+    setRenameDialogEnabled(enabled) {
+        if (!this._stateId) {
+            return false;
+        }
+        this._sync();
+        if (this._rename !== enabled) {
+            this._rename = enabled;
+            if (this._ding) {
+                this._restart(this._ding);
+            }
+        }
+        return this._ding !== null;
     }
 
     _sync() {
@@ -36,9 +54,14 @@ export default class SushiAddon extends Extension {
         }
 
         const launchDesktop = ding.launchDesktop;
-        const bootstrap = this.path;
+        const addon = this;
         const launch = function () {
+            if (!addon._focus && this.data?.actionGroup) {
+                addon._focus = new PreviewFocus(this.data.actionGroup,
+                    () => this.data.x11Manager?._windowList ?? []);
+            }
             // DING reads path synchronously when constructing the child arguments.
+            const bootstrap = addon._rename ? GLib.build_filenamev([addon.path, 'combined']) : addon.path;
             Object.defineProperty(this, 'path', {value: bootstrap, configurable: true});
             try {
                 return launchDesktop.call(this);
@@ -54,6 +77,8 @@ export default class SushiAddon extends Extension {
 
     _detach() {
         const ding = this._ding;
+        this._focus?.destroy();
+        this._focus = null;
         if (ding && ding.launchDesktop === this._launch) {
             delete ding.launchDesktop;
             this._restart(ding);
